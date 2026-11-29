@@ -21,7 +21,7 @@ docker compose ps                   # containers rodando e se estão saudáveis
 
 Cada pasta tem um `Dockerfile`:
 
-- [`db/Dockerfile`](../db/Dockerfile): parte do Postgres oficial e copia [`db/init`](../db/init) para `/docker-entrypoint-initdb.d`. O Postgres executa esses scripts sozinho, uma vez, quando o volume está vazio.
+- [`db/Dockerfile`](../db/Dockerfile): parte do Postgres oficial e copia [`db/ddl.sql`](../db/ddl.sql) (como `01_ddl.sql`), a pasta [`db/init`](../db/init) e [`db/seed_dml.sql`](../db/seed_dml.sql) (como `04_seed_dml.sql`) para `/docker-entrypoint-initdb.d`. O Postgres executa esses scripts sozinho, em ordem alfabética, uma vez, quando o volume está vazio.
 - [`api/Dockerfile`](../api/Dockerfile): **build em duas etapas**. A primeira instala as bibliotecas do `requirements.txt`; a segunda copia só o resultado. A imagem roda com um usuário comum, sem root.
 - [`web/Dockerfile`](../web/Dockerfile): também em duas etapas. O Node compila o React; a imagem final leva só os arquivos prontos e o Nginx. O Node não vai para a imagem final.
 
@@ -101,4 +101,4 @@ O script constrói as 3 imagens para Intel/AMD e para Mac com chip Apple (arm64)
 | `pull access denied` | imagens ainda não publicadas | rode o `publicar.ps1` ou suba com `docker-compose.build.yml` |
 | api fica `unhealthy` | banco ainda criando ou senha diferente | `docker compose logs db api` |
 | mudei os scripts do banco e nada mudou | os scripts só rodam com volume vazio | `docker compose down -v` e `up -d` de novo |
-| mapa sem o fundo das ruas | sem internet (o fundo vem do CARTO/OpenStreetMap) | os bairros e dados aparecem mesmo assim |
+| mapa sem o fundo das ruas | sem internet (o mapa-base vem do Esri Light Gray Canvas) | os bairros e dados aparecem mesmo assim |
