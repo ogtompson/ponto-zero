@@ -9,11 +9,12 @@ import { useSelecao, type CorMapa } from "@/lib/selecao";
 import { PINO_SVG } from "./Marca";
 
 const ESCALAS: Record<CorMapa, string[]> = {
-  populacao: ["#edf7f3", "#c7e7dd", "#88cbbc", "#3f9f91", "#176b62"],
-  renda: ["#fff8e6", "#f4e1a1", "#dfbd4e", "#b8891d", "#76570d"],
-  oferta: ["#fff2e9", "#f7ccb5", "#ed9b78", "#d5654c", "#963b3e"],
+  populacao: ["#edf4f1", "#c8dfd8", "#8cbeb2", "#4d9588", "#23675e"],
+  renda: ["#f8f3e4", "#eadcae", "#d3ba68", "#a8862f", "#715817"],
+  oferta: ["#f3efee", "#dfd0cc", "#c4a49f", "#9f7476", "#714854"],
 };
 const CENTRO_RECIFE: [number, number] = [-8.05, -34.93];
+const ZOOM_MINIMO_FALLBACK = 10;
 
 type Props = {
   id_regiao: number;
@@ -103,13 +104,17 @@ function CamadaBairros({ legenda }: { legenda: ReturnType<typeof useLegenda> }) 
     mascara.current = L.polygon([mundo, ...bairros], {
       pane: "mascara",
       stroke: false,
-      fillColor: "#f3f2ee",
+      fillColor: "#eef0f4",
       fillOpacity: 1,
       fillRule: "evenodd",
       interactive: false,
     }).addTo(map);
     pinos.current = L.layerGroup().addTo(map);
-    map.fitBounds(g.getBounds(), { padding: [8, 8] });
+    const limites = g.getBounds();
+    map.setMaxBounds(limites.pad(0.1));
+    map.options.maxBoundsViscosity = 1;
+    map.fitBounds(limites, { padding: [24, 24], animate: false });
+    map.setMinZoom(map.getZoom());
     map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
 
     function dica(p: Props) {
@@ -136,9 +141,9 @@ function CamadaBairros({ legenda }: { legenda: ReturnType<typeof useLegenda> }) 
       const selecionado = regioes.includes(p.id_regiao);
       return {
         fillColor: selecionado ? "#DDBA43" : corPara(legenda.valores.get(p.id_regiao), legenda.cortes, legenda.escala),
-        fillOpacity: selecionado ? 0.62 : 0.78,
+        fillOpacity: selecionado ? 0.82 : 0.86,
         color: selecionado ? "#19214A" : "#ffffff",
-        weight: selecionado ? 2.6 : 0.9,
+        weight: selecionado ? 2.6 : 1,
         dashArray: legenda.valores.get(p.id_regiao) == null && !selecionado ? "3 3" : undefined,
       } as L.PathOptions;
     };
@@ -170,12 +175,34 @@ function CamadaBairros({ legenda }: { legenda: ReturnType<typeof useLegenda> }) 
 
 function AjustaTamanho() {
   const map = useMap();
+  const mapa = useMapa();
   useEffect(() => {
     const el = map.getContainer();
-    const obs = new ResizeObserver(() => map.invalidateSize());
+    if (!mapa.data) return;
+    const limites = L.geoJSON(mapa.data as GeoJSON.FeatureCollection).getBounds();
+    let dimensaoAnterior = "";
+    let frame = 0;
+    const ajustar = () => {
+      const dimensao = `${el.clientWidth}x${el.clientHeight}`;
+      if (el.clientWidth < 80 || el.clientHeight < 80 || dimensao === dimensaoAnterior) return;
+      dimensaoAnterior = dimensao;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        map.invalidateSize({ animate: false, pan: false });
+        const recuo = el.clientWidth < 640 ? 12 : 24;
+        map.setMinZoom(ZOOM_MINIMO_FALLBACK);
+        map.fitBounds(limites, { padding: [recuo, recuo], animate: false });
+        map.setMinZoom(map.getZoom());
+      });
+    };
+    const obs = new ResizeObserver(ajustar);
     obs.observe(el);
-    return () => obs.disconnect();
-  }, [map]);
+    ajustar();
+    return () => {
+      cancelAnimationFrame(frame);
+      obs.disconnect();
+    };
+  }, [map, mapa.data]);
   return null;
 }
 
@@ -187,10 +214,14 @@ export function Mapa() {
       <MapContainer
         center={CENTRO_RECIFE}
         zoom={12}
-        minZoom={11}
+        minZoom={ZOOM_MINIMO_FALLBACK}
         maxZoom={17}
+        maxBoundsViscosity={1}
         zoomControl={false}
         zoomSnap={0.25}
+        zoomDelta={0.5}
+        wheelPxPerZoomLevel={90}
+        fadeAnimation={false}
         className="h-full w-full"
         attributionControl
       >
@@ -198,17 +229,12 @@ export function Mapa() {
           url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
           maxNativeZoom={16}
           maxZoom={18}
-          attribution='Tiles &copy; Esri, HERE, Garmin, OpenStreetMap contributors and the GIS user community | Bairros: Prefeitura do Recife'
+          noWrap
+          keepBuffer={4}
+          opacity={0.52}
+          attribution='Mapa-base &copy; Esri, HERE, Garmin e OpenStreetMap contributors | Bairros: Prefeitura do Recife'
         />
-        <Pane name="rotulos" style={{ zIndex: 450, pointerEvents: "none" }}>
-          <TileLayer
-            url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
-            maxNativeZoom={16}
-            maxZoom={18}
-            pane="rotulos"
-          />
-        </Pane>
-        <Pane name="mascara" style={{ zIndex: 460, pointerEvents: "none" }} />
+        <Pane name="mascara" style={{ zIndex: 350, pointerEvents: "none" }} />
         <Pane name="pinos" style={{ zIndex: 660, pointerEvents: "none" }} />
         <CamadaBairros legenda={legenda} />
         <ZoomCanto />
