@@ -49,12 +49,14 @@ services:
     environment:
       # "db" é o nome do serviço acima: o Docker resolve para o IP do container
       DATABASE_URL: postgresql://${APP_DB_USER:-pontozero_app}:${APP_DB_PASSWORD:-pontozero_app}@db:5432/${POSTGRES_DB:-pontozero}
-      JWT_SECRET: ${JWT_SECRET:-troque-este-segredo}
+      JWT_SECRET: ${JWT_SECRET:-pontozero-dev-local-troque-em-producao-2026}
       APP_VERSION: ${TAG:-1.0}
       TZ: America/Recife
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     networks:
       - rede-dados
       - rede-app
@@ -64,6 +66,21 @@ services:
       timeout: 4s
       retries: 10
       start_period: 15s
+
+  migrate:
+    image: ${DOCKERHUB_USER:-ogabrieltenorio}/pontozero-db:${TAG:-1.0}
+    restart: "no"
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-pontozero_admin}
+    command:
+      - sh
+      - -c
+      - for f in /opt/pontozero/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -h db -U ${POSTGRES_USER:-pontozero} -d ${POSTGRES_DB:-pontozero} -f "$$f"; done
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - rede-dados
 
   web:
     image: ${DOCKERHUB_USER:-ogabrieltenorio}/pontozero-web:${TAG:-1.0}

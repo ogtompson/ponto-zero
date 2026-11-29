@@ -1,12 +1,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   api,
-  ErroApi,
   type AnaliseSalva,
   type Regiao,
   type RespostaAnalise,
   type RespostaComparacao,
+  type RespostaDiagnostico,
   type RespostaIndicadores,
   type RespostaOferta,
   type Segmento,
@@ -69,17 +70,18 @@ export const useAnalise = (segmento: number | null, ids: number[]) =>
     placeholderData: keepPreviousData,
   });
 
+export const useDiagnostico = (segmento: number | null, ids: number[]) =>
+  useQuery({
+    queryKey: ["diagnostico", segmento, lista(ids)],
+    queryFn: () => api.get<RespostaDiagnostico>(`/diagnostico?segmento=${segmento}&regioes=${lista(ids)}`),
+    enabled: segmento != null && ids.length > 0,
+    placeholderData: keepPreviousData,
+  });
+
 export const useSessao = () =>
   useQuery({
     queryKey: ["sessao"],
-    queryFn: async () => {
-      try {
-        return await api.get<Usuario>("/auth/sessao");
-      } catch (e) {
-        if (e instanceof ErroApi && e.status === 401) return null;
-        throw e;
-      }
-    },
+    queryFn: () => api.get<Usuario | undefined>("/auth/sessao"),
     staleTime: 60_000,
   });
 
@@ -97,6 +99,23 @@ export const useAnalisesSalvas = (ativo: boolean) =>
     queryFn: () => api.get<AnaliseSalva[]>("/analises"),
     enabled: ativo,
   });
+
+export function useSnapshotDaSelecao(segmento: number | null, regioes: number[]) {
+  const [params] = useSearchParams();
+  const id = params.get("analise") ? Number(params.get("analise")) : null;
+  const query = useQuery({
+    queryKey: ["analise-salva", id],
+    queryFn: () => api.get<AnaliseSalva>(`/analises/${id}`),
+    enabled: id != null && !Number.isNaN(id),
+  });
+  const snapshot = query.data?.snapshot;
+  const mesmaSelecao =
+    snapshot &&
+    snapshot.selection.segmento.id_categoria === segmento &&
+    snapshot.selection.regioes.length === regioes.length &&
+    snapshot.selection.regioes.every((r) => regioes.includes(r));
+  return { ...query, snapshot: mesmaSelecao ? snapshot : null, id };
+}
 
 export function useSair() {
   const qc = useQueryClient();

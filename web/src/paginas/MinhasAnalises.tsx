@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { MapPinned, Trash2 } from "lucide-react";
+import { Archive, History, MapPinned, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DialogoConta } from "@/components/DialogoConta";
 import { IconeSegmento } from "@/components/IconeSegmento";
 import { Pino } from "@/components/Marca";
-import { Vazio } from "@/components/Vazio";
+import { EstadoErro, Vazio } from "@/components/Vazio";
 import { useAnalisesSalvas, useSegmentos, useSessao } from "@/hooks/dados";
 import { api, type AnaliseSalva } from "@/lib/api";
 import { dataBr } from "@/lib/formato";
@@ -35,15 +35,15 @@ export function MinhasAnalises() {
     <Pagina>
       <header className="mb-6">
         <h1 className="larga text-[28px] font-extrabold leading-tight text-marinho">Análises de {u.empresa}</h1>
-        <p className="mt-1 text-tinta-suave">
-          {u.segmento ? <>Segmento da empresa: {u.segmento}.</> : "Sua empresa ainda não tem segmento: ele é definido na primeira análise salva."}
-        </p>
+        <p className="mt-1 text-tinta-suave">Cada análise preserva o segmento, os dados, as fontes e as regras usados quando ela foi salva.</p>
       </header>
       {lista.isLoading ? (
         <div className="flex flex-col gap-3">
           <Skeleton className="h-32" />
           <Skeleton className="h-32" />
         </div>
+      ) : lista.isError ? (
+        <EstadoErro titulo="Não foi possível carregar suas análises" mensagem={(lista.error as Error).message} aoTentarNovamente={() => lista.refetch()} />
       ) : !lista.data?.length ? (
         <Vazio titulo="Nenhuma análise salva ainda">Escolha um segmento e bairros no mapa e use o botão Salvar.</Vazio>
       ) : (
@@ -81,7 +81,7 @@ function ItemAnalise({ a }: { a: AnaliseSalva }) {
     if (idSeg) p.set("segmento", String(idSeg));
     p.set("bairros", a.regioes.map((r) => r.id_regiao).join(","));
     p.set("analise", String(a.id_analise));
-    navegar(`/?${p.toString()}`);
+    navegar(`/explorar?${p.toString()}`);
   }
 
   return (
@@ -92,6 +92,12 @@ function ItemAnalise({ a }: { a: AnaliseSalva }) {
           <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-tinta-suave">
             {a.segmento && <IconeSegmento nome={a.segmento} className="size-3.5" />}
             {a.segmento ?? "Sem segmento"}, criada em {dataBr(a.data_criacao)}
+          </p>
+          <p className="mt-1.5 flex items-center gap-1.5 text-[12.5px] text-tinta-suave">
+            {a.snapshot_disponivel ? <Archive className="size-3.5" aria-hidden /> : <History className="size-3.5" aria-hidden />}
+            {a.snapshot_disponivel
+              ? `Snapshot preservado · metodologia ${a.versao_metodologia}`
+              : "Análise legada · resultados serão recalculados ao abrir"}
           </p>
           {a.objetivo && <p className="mt-2 max-w-prose text-[14.5px]">{a.objetivo}</p>}
         </div>

@@ -10,7 +10,7 @@ class Config:
     database_url: str = os.getenv(
         "DATABASE_URL", "postgresql://pontozero_app:pontozero_app@db:5432/pontozero"
     )
-    jwt_segredo: str = os.getenv("JWT_SECRET", "troque-este-segredo-no-arquivo-env")
+    jwt_segredo: str = os.getenv("JWT_SECRET", "pontozero-dev-local-troque-em-producao-2026")
     sessao_horas: int = int(os.getenv("SESSAO_HORAS", "8"))
     cookie_seguro: bool = os.getenv("COOKIE_SECURE", "false").lower() == "true"
     versao: str = os.getenv("APP_VERSION", "1.0.0")
@@ -23,12 +23,15 @@ class Config:
 
 config = Config()
 
+METODOLOGIA_VERSAO = "2026.11.4"
+
 AVISO_APROXIMACAO = (
     "População, renda e número de estabelecimentos são aproximações e, sozinhos, "
     "não demonstram demanda não atendida."
 )
 AVISO_OFERTA = (
-    "A quantidade de estabelecimentos é uma aproximação e depende da cobertura da fonte."
+    "A oferta contabiliza empresas formais ativas nos CNAEs definidos para cada segmento. "
+    "Ela não inclui informalidade e o recorte CNAE pode abranger atividades similares."
 )
 AVISO_NAO_RECOMENDACAO = (
     "Este resultado não é recomendação definitiva de investimento e não substitui "

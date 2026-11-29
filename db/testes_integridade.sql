@@ -197,10 +197,9 @@ SELECT pg_temp.deve_falhar('indicador sem fonte (HU-007)',
 SELECT pg_temp.deve_falhar('indicador sem valor',
     format($q$INSERT INTO indicador (tipo, fonte, id_regiao) VALUES ('domicilios', 'IBGE', %s)$q$, pg_temp.r('regiao')),
     'not_null:valor');
-SELECT pg_temp.deve_falhar('estabelecimento sem latitude',
-    format('INSERT INTO estabelecimento (nome, longitude, id_regiao, id_categoria) VALUES (%L, 0, %s, %s)',
-           'X', pg_temp.r('regiao'), pg_temp.r('categoria')),
-    'not_null:latitude');
+SELECT pg_temp.deve_passar('estabelecimento cadastral sem coordenadas precisas',
+    format('INSERT INTO estabelecimento (nome, id_regiao, id_categoria) VALUES (%L, %s, %s)',
+           'X', pg_temp.r('regiao'), pg_temp.r('categoria')));
 SELECT pg_temp.deve_falhar('região sem estado',
     $q$INSERT INTO regiao (nome, tipo, cidade) VALUES ('X', 'Bairro', 'Olinda')$q$, 'not_null:estado');
 SELECT pg_temp.deve_falhar('relatório sem formato',

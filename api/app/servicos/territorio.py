@@ -6,8 +6,10 @@ histórias de usuário estão comentadas no ponto onde são aplicadas.
 
 from __future__ import annotations
 
+import json
 import unicodedata
 from functools import lru_cache
+from pathlib import Path
 
 from fastapi import HTTPException
 
@@ -19,8 +21,11 @@ from ..config import (
     config,
 )
 from ..db import consulta, consulta_um
+from .diagnostico import montar_diagnostico
+from .perfis_segmento import perfil_por_nome
 
 MAX_REGIOES = 8  # HU-008: limite definido pela equipe para manter a comparação legível
+_ARQUIVO_QUALIDADE_OFERTA = Path(__file__).resolve().parents[1] / "data" / "qualidade-oferta.json"
 
 
 def erro(status: int, mensagem: str, campo: str | None = None) -> HTTPException:
@@ -66,7 +71,26 @@ def listar_segmentos() -> list[dict]:
     for linha in linhas:
         linha["descricao"] = descricoes.get(linha["id_categoria"])
         linha["por_10k_hab"] = float(linha["por_10k_hab"] or 0)
+        _aplicar_perfil(linha)
     return sorted(linhas, key=lambda r: chave_ordem(r["nome"]))
+
+
+def _aplicar_perfil(segmento: dict) -> dict:
+    perfil = perfil_por_nome(segmento["nome"])
+    for campo in (
+        "slug",
+        "maturidade",
+        "disponibilidade",
+        "direcionadores",
+        "area_influencia",
+        "perimetro_oferta",
+        "precisao_oferta",
+        "cnaes_oferta",
+        "cnaes_diretos",
+    ):
+        if campo in perfil:
+            segmento[campo] = perfil[campo]
+    return segmento
 
 
 def segmento_valido(id_categoria: int | None, obrigatorio: bool = True) -> dict | None:
@@ -84,7 +108,7 @@ def segmento_valido(id_categoria: int | None, obrigatorio: bool = True) -> dict 
     if not seg or seg["total_estabelecimentos"] == 0:
         raise erro(422, "Este segmento não tem dados disponíveis no piloto.", "segmento")
     seg["por_10k_hab"] = float(seg["por_10k_hab"])
-    return seg
+    return _aplicar_perfil(seg)
 
 
 def listar_regioes() -> list[dict]:
@@ -124,14 +148,54 @@ def regioes_validas(ids: list[int], minimo: int = 1, mensagem_minimo: str | None
 def metadados_oferta() -> dict:
     """Fonte e data da camada de oferta ficam no COMMENT da tabela estabelecimento."""
     linha = consulta_um("SELECT obj_description('estabelecimento'::regclass, 'pg_class') AS c")
-    meta = {"fonte": None, "data_referencia": None}
+    meta = {"fonte": None, "data_referencia": None, "cobertura": "parcial"}
     for parte in (linha["c"] or "").split(";"):
         if "=" in parte:
             k, v = parte.split("=", 1)
             meta[k.strip()] = v.strip() or None
     if not meta["fonte"]:
         meta["fonte"] = "Fonte não identificada"
+    if meta["cobertura"] not in {"parcial", "cadastral", "verificada"}:
+        meta["cobertura"] = "parcial"
     return meta
+
+
+@lru_cache(maxsize=1)
+def _catalogo_qualidade_oferta() -> dict:
+    if not _ARQUIVO_QUALIDADE_OFERTA.exists():
+        return {"segmentos": {}}
+    return json.loads(_ARQUIVO_QUALIDADE_OFERTA.read_text(encoding="utf-8"))
+
+
+def qualidade_oferta(meta: dict, segmento: dict | None = None) -> dict:
+    verificada = meta["cobertura"] == "verificada"
+    cadastral = meta["cobertura"] == "cadastral"
+    metricas = _catalogo_qualidade_oferta().get("segmentos", {}).get(
+        segmento.get("slug") if segmento else "", {}
+    )
+    resultado = {
+        "cobertura": meta["cobertura"],
+        "zero_confirmado": verificada,
+        "descricao": (
+            "Cobertura verificada para o recorte analisado."
+            if verificada
+            else "Cobertura cadastral de empresas formais ativas; não inclui informalidade."
+            if cadastral
+            else "Cobertura parcial: ausência de registro não confirma ausência de estabelecimentos."
+        ),
+    }
+    if metricas:
+        resultado.update(
+            {
+                "cnpjs_formais": metricas["cnpjs_unicos"],
+                "registros_associados": metricas["registros_carregados"],
+                "coordenadas_precisas": metricas["coordenadas_precisas"],
+                "descartados_sem_bairro": metricas["descartados_sem_bairro"],
+                "criterio": segmento.get("perimetro_oferta"),
+                "precisao_segmento": segmento.get("precisao_oferta"),
+            }
+        )
+    return resultado
 
 
 def catalogo_indicadores() -> list[dict]:
@@ -212,7 +276,8 @@ def oferta(id_categoria: int | None, ids: list[int]) -> dict:
                     "por_10k_hab": float(l["por_10k_hab"]) if l and l["por_10k_hab"] is not None else None,
                     "mensagem": None
                     if qtd
-                    else "nenhum estabelecimento encontrado nos dados disponíveis",
+                    else "nenhuma empresa formal ativa encontrada neste recorte cadastral",
+                    "status_dado": "observado" if qtd else "sem_registro_observado",
                 }
             )
         filtro = "AND e.id_regiao = ANY(%s)"
@@ -226,7 +291,7 @@ def oferta(id_categoria: int | None, ids: list[int]) -> dict:
         SELECT e.id_estabelecimento AS id, e.nome, e.latitude AS lat, e.longitude AS lng,
                e.endereco, e.id_regiao, r.nome AS regiao
         FROM estabelecimento e JOIN regiao r ON r.id_regiao = e.id_regiao
-        WHERE e.id_categoria = %s {filtro}
+        WHERE e.id_categoria = %s AND e.latitude IS NOT NULL AND e.longitude IS NOT NULL {filtro}
         ORDER BY e.nome
         """,
         params,
@@ -242,6 +307,7 @@ def oferta(id_categoria: int | None, ids: list[int]) -> dict:
         "metrica": "estabelecimentos por 10 mil habitantes",
         "regioes": resumo,
         "estabelecimentos": pontos,
+        "qualidade": qualidade_oferta(meta, seg),
         "aviso": AVISO_OFERTA,
     }
 
@@ -291,8 +357,9 @@ def comparacao(id_categoria: int | None, ids: list[int]) -> dict:
             "fonte": o["fonte"],
             "data_texto": o["data_texto"],
             "metrica": o["metrica"],
+            "qualidade": o["qualidade"],
             "valores": [
-                {k: r[k] for k in ("id_regiao", "quantidade", "por_10k_hab", "mensagem")} for r in o["regioes"]
+                {k: r[k] for k in ("id_regiao", "quantidade", "por_10k_hab", "mensagem", "status_dado")} for r in o["regioes"]
             ],
         }
 
@@ -335,9 +402,19 @@ def analise(id_categoria: int | None, ids: list[int]) -> dict:
         (seg["id_categoria"], ids, config.analise_min_esperado, config.analise_cobertura_max),
     )
     por_id = {l["id_regiao"]: l for l in linhas}
+    meta = metadados_oferta()
+    cobertura_verificada = meta["cobertura"] == "verificada"
     resultados = []
     for r in regioes:
         l = por_id[r["id_regiao"]]
+        classificacao_interna = l["classificacao"]
+        classificacao = {
+            "possivel_lacuna": "oferta_observada_baixa",
+            "sem_indicio": "oferta_observada_compativel",
+            "oferta_observada_baixa": "oferta_observada_baixa",
+            "oferta_observada_compativel": "oferta_observada_compativel",
+            "nao_classificada": "nao_classificada",
+        }[classificacao_interna]
         resultados.append(
             {
                 "id_regiao": r["id_regiao"],
@@ -346,43 +423,44 @@ def analise(id_categoria: int | None, ids: list[int]) -> dict:
                 "encontrados": l["encontrados"],
                 "esperado": float(l["esperado"]) if l["esperado"] is not None else None,
                 "cobertura": float(l["cobertura"]) if l["cobertura"] is not None else None,
-                "classificacao": l["classificacao"],
+                "classificacao": classificacao,
                 "rotulo": {
-                    "possivel_lacuna": "Possível lacuna (hipótese)",
-                    "sem_indicio": "Sem indício de lacuna",
-                    "nao_classificada": "Não classificada",
-                }[l["classificacao"]],
+                    "oferta_observada_baixa": "Oferta formal abaixo da referência",
+                    "oferta_observada_compativel": "Oferta formal próxima ou acima da referência",
+                    "nao_classificada": "Comparação indisponível",
+                }[classificacao],
                 "motivo": l["motivo"].replace(".", ","),
+                "status_dado": "observado" if l["encontrados"] else "sem_registro_observado",
+                "zero_confirmado": cobertura_verificada,
             }
         )
 
-    meta = metadados_oferta()
     pop_fonte = consulta_um(
         "SELECT fonte, data_referencia FROM indicador WHERE tipo = 'populacao' ORDER BY data_referencia DESC LIMIT 1"
     )
     ref = seg["por_10k_hab"]
     criterios = [
         {
-            "nome": "Demanda potencial",
-            "regra": "População residente da região",
+            "nome": "Base populacional",
+            "regra": "População residente usada apenas para normalizar a comparação",
         },
         {
-            "nome": "Oferta local",
-            "regra": f"Estabelecimentos de {seg['nome'].lower()} encontrados na região",
+            "nome": "Oferta formal",
+            "regra": f"CNPJs ativos de {seg['nome'].lower()} associados ao bairro no recorte CNAE",
         },
         {
             "nome": "Referência da cidade",
             "regra": f"{_br(ref, 2)} estabelecimentos por 10 mil habitantes no Recife",
         },
         {
-            "nome": "Esperado",
+            "nome": "Referência proporcional",
             "regra": "Referência × população ÷ 10 mil",
         },
         {
-            "nome": "Possível lacuna",
+            "nome": "Oferta formal abaixo da referência",
             "regra": (
-                f"Esperado de pelo menos {_br(config.analise_min_esperado, 0)} estabelecimentos "
-                f"e encontrados até {int(config.analise_cobertura_max * 100)}% do esperado"
+                f"Referência proporcional de pelo menos {_br(config.analise_min_esperado, 0)} registros "
+                f"e oferta formal de até {int(config.analise_cobertura_max * 100)}% dessa referência"
             ),
         },
     ]
@@ -395,6 +473,7 @@ def analise(id_categoria: int | None, ids: list[int]) -> dict:
         },
         "criterios": criterios,
         "resultados": resultados,
+        "qualidade_oferta": qualidade_oferta(meta, seg),
         # RN06: fontes usadas no cálculo
         "fontes": [
             {"fonte": pop_fonte["fonte"], "data_texto": _data(pop_fonte["data_referencia"]) or SEM_DATA, "usada_em": ["População"]},
@@ -403,6 +482,28 @@ def analise(id_categoria: int | None, ids: list[int]) -> dict:
         # RN03 / RN04
         "avisos": [AVISO_NAO_RECOMENDACAO, AVISO_APROXIMACAO, AVISO_OFERTA],
     }
+
+
+def diagnostico(id_categoria: int | None, ids: list[int]) -> dict:
+    """Diagnóstico multidimensional; não substitui a rota legada de análise."""
+    seg = segmento_valido(id_categoria)
+    regioes = regioes_validas(ids, 1, "Selecione ao menos uma região para ver o diagnóstico")
+    indicadores_universo = consulta(
+        """
+        SELECT id_regiao, tipo, valor, data_referencia, fonte
+        FROM vw_indicador_completo
+        WHERE fonte IS NOT NULL
+        """
+    )
+    ofertas_universo = consulta(
+        """
+        SELECT id_regiao, quantidade, populacao, por_10k_hab
+        FROM vw_oferta_regiao
+        WHERE id_categoria = %s
+        """,
+        (seg["id_categoria"],),
+    )
+    return montar_diagnostico(seg, regioes, indicadores_universo, ofertas_universo, metadados_oferta())
 
 
 def _br(numero: float, casas: int) -> str:

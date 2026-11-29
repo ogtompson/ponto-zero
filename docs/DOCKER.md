@@ -65,20 +65,23 @@ docker compose exec api python -c "import socket; print(socket.gethostbyname('db
 
 ## 5. Docker Compose (aula "Docker Compose")
 
-O [`docker-compose.yml`](../docker-compose.yml) descreve os três serviços. Pontos que garantem que sobe sem erro:
+O [`docker-compose.yml`](../docker-compose.yml) descreve os três serviços persistentes e o job efêmero `migrate`. Pontos que garantem que sobe sem erro:
 
 - `healthcheck` em cada serviço: o Docker pergunta de tempos em tempos se ele está bem.
-- `depends_on` com `condition: service_healthy`: a API só liga quando o banco responde, e o site só liga quando a API responde.
+- `migrate` aplica alterações idempotentes também em volumes existentes e termina antes de a API iniciar.
+- `depends_on` com `condition: service_healthy` e `service_completed_successfully`: a API só liga quando banco e schema estão prontos, e o site só liga quando a API responde.
 - `restart: unless-stopped`: se um processo cair, o Docker religa.
 - Todos os valores têm padrão (`${VAR:-padrão}`), então não precisa de `.env`.
 
 ```bash
-docker compose up -d          # liga
+docker compose up -d --build  # constrói o código local e liga
 docker compose ps             # STATUS deve mostrar (healthy)
 docker compose logs -f api    # acompanha a API
 docker compose restart api    # religa só a API; o site continua respondendo depois
 docker compose down           # desliga
 ```
+
+O `docker-compose.override.yml` é carregado automaticamente e adiciona o build local de banco, API e web. Para ignorá-lo e testar somente as imagens publicadas, rode `docker compose -f docker-compose.yml up -d`.
 
 ## 6. Publicar no Docker Hub
 
@@ -98,4 +101,4 @@ O script constrói as 3 imagens para Intel/AMD e para Mac com chip Apple (arm64)
 | `pull access denied` | imagens ainda não publicadas | rode o `publicar.ps1` ou suba com `docker-compose.build.yml` |
 | api fica `unhealthy` | banco ainda criando ou senha diferente | `docker compose logs db api` |
 | mudei os scripts do banco e nada mudou | os scripts só rodam com volume vazio | `docker compose down -v` e `up -d` de novo |
-| mapa sem o fundo das ruas | sem internet (o fundo vem do CARTO/OpenStreetMap) | os bairros e dados aparecem mesmo assim |
+| mapa sem o fundo das ruas | sem internet (o mapa-base vem do Esri Light Gray Canvas) | os bairros e dados aparecem mesmo assim |

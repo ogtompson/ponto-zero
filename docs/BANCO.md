@@ -54,6 +54,10 @@ erDiagram
         varchar nome
         date data_criacao
         text objetivo
+        int id_categoria FK
+        varchar versao_metodologia
+        timestamptz capturado_em
+        jsonb snapshot
         int id_empresa FK
     }
     REGIAO_ANALISE {
@@ -97,6 +101,7 @@ erDiagram
     }
     EMPRESA ||--o{ USUARIO : possui
     EMPRESA ||--o{ ANALISE : realiza
+    CATEGORIA ||--o{ ANALISE : contextualiza
     ANALISE ||--|{ REGIAO_ANALISE : inclui
     REGIAO ||--o{ REGIAO_ANALISE : ""
     ANALISE ||--o{ RELATORIO : gera
@@ -111,7 +116,8 @@ erDiagram
 |---|---|---|
 | EMPRESA possui USUARIO | (0,n) : (1,1) | `usuario.id_empresa NOT NULL`, `ON DELETE RESTRICT` |
 | EMPRESA realiza ANALISE | (0,n) : (1,1) | `analise.id_empresa NOT NULL`, `ON DELETE RESTRICT` |
-| ANALISE inclui REGIAO | (1,n) : (0,n) | tabela associativa `regiao_analise` com chave primária composta; a API exige ao menos uma região ao salvar |
+| CATEGORIA identifica o segmento da ANALISE | (0,n) : (0,1) | novas análises gravam `id_categoria`; `NULL` identifica registros legados |
+| ANALISE inclui REGIAO | (1,n) : (0,n) | tabela associativa `regiao_analise` com chave primária composta; a API exige ao menos duas regiões ao salvar |
 | ANALISE gera RELATORIO | (0,n) : (1,1) | `relatorio.id_analise NOT NULL`, `ON DELETE CASCADE` |
 | REGIAO possui INDICADOR | (0,n) : (1,1) | `indicador.id_regiao NOT NULL`, `ON DELETE CASCADE` |
 | REGIAO possui ESTABELECIMENTO | (0,n) : (1,1) | `estabelecimento.id_regiao NOT NULL` |
@@ -141,9 +147,10 @@ Toda restrição tem nome (`pk_`, `fk_`, `uq_`, `ck_`), então a mensagem de err
 | Indicador não negativo e com data plausível | `ck_indicador_valor`, `ck_indicador_data` |
 | Indicador sempre com fonte (HU-007) | `fonte NOT NULL` + `ck_indicador_fonte` |
 | Um valor por região, tipo e data | `uq_indicador_regiao_tipo_data`: `UNIQUE NULLS NOT DISTINCT` |
-| Latitude e longitude dentro dos limites | `ck_estabelecimento_latitude`, `ck_estabelecimento_longitude` |
+| Latitude e longitude, quando disponíveis, dentro dos limites | `ck_estabelecimento_latitude`, `ck_estabelecimento_longitude`; coordenadas nulas representam cobertura apenas cadastral |
 | Análise e relatório com data plausível | `ck_analise_data`, `ck_relatorio_data` (a partir de 2020) |
 | Análise não pode ter data no futuro | trigger `trg_analise_data` (depende do dia de hoje, por isso não é CHECK) |
+| Snapshot publicado não pode ser reescrito | trigger `trg_analise_snapshot_imutavel` protege dados, segmento, captura e versão |
 | Formato do relatório só PDF ou CSV | `ck_relatorio_formato` |
 | Não apagar o que ainda é usado | `ON DELETE RESTRICT` em empresa, categoria e região usada em análise |
 | Apagar uma análise leva junto suas regiões e relatórios | `ON DELETE CASCADE` |
@@ -155,7 +162,7 @@ Toda restrição tem nome (`pk_`, `fk_`, `uq_`, `ck_`), então a mensagem de err
 | `vw_catalogo_indicador` | Rótulo, unidade e ordem de cada tipo de indicador |
 | `vw_indicador_atual` | Valor mais recente de cada indicador por região (`DISTINCT ON`) |
 | `vw_indicador_completo` | Indicadores guardados + densidade calculada (população ÷ área), sem armazenar dado derivado |
-| `vw_oferta_regiao` | Estabelecimentos por região e segmento, inclusive os zeros (`CROSS JOIN` + `LEFT JOIN`) |
+| `vw_oferta_regiao` | Registros observados por região e segmento; zero técnico não comprova ausência de estabelecimentos |
 | `vw_referencia_categoria` | Média do Recife: estabelecimentos por 10 mil habitantes em cada segmento |
 | `vw_resumo_analise` | Análises com quantidade de regiões e de relatórios |
 
@@ -164,12 +171,13 @@ Toda restrição tem nome (`pk_`, `fk_`, `uq_`, `ck_`), então a mensagem de err
 `fn_analise_demanda_oferta(id_categoria, regioes[], min_esperado = 2, cobertura_max = 0.5)`
 
 ```
-referência = estabelecimentos do segmento por 10 mil habitantes no Recife
-esperado   = referência × população da região ÷ 10 mil
-cobertura  = encontrados ÷ esperado
-possível lacuna (hipótese) quando esperado ≥ 2 e cobertura ≤ 50%
+referência proporcional = registros do segmento por 10 mil habitantes no Recife × população da região ÷ 10 mil
+relação                 = registros observados ÷ referência proporcional
+oferta formal baixa quando a referência proporcional ≥ 2 e a relação ≤ 50%
 não classificada quando falta população ou o segmento não tem base
 ```
+
+A função compara as empresas formais ativas do recorte CNAE com a referência municipal. Ela não mede demanda, porte ou capacidade, e um resultado zero não comprova ausência de negócios informais.
 
 ```sql
 SELECT regiao, populacao, encontrados, esperado, classificacao, motivo
@@ -193,7 +201,7 @@ SELECT r.nome, i.valor AS populacao
 FROM regiao r JOIN indicador i ON i.id_regiao = r.id_regiao AND i.tipo = 'populacao'
 ORDER BY i.valor DESC LIMIT 5;
 
--- 2. Quantos estabelecimentos de cada segmento existem no mapa
+-- 2. Quantas empresas formais de cada segmento estão associadas aos bairros
 SELECT c.nome, count(e.id_estabelecimento) AS total
 FROM categoria c LEFT JOIN estabelecimento e ON e.id_categoria = c.id_categoria
 GROUP BY c.nome ORDER BY total DESC;
@@ -235,7 +243,7 @@ INSERT INTO regiao (nome, tipo, cidade, estado) VALUES ('X', 'Bairro', 'Recife',
 | `regiao` | 94 | bairros oficiais da Prefeitura do Recife |
 | `indicador` | 470 | IBGE (Censo 2022 e 2010) e área da Prefeitura |
 | `categoria` | 6 | segmentos do piloto |
-| `estabelecimento` | 532 | OpenStreetMap |
+| `estabelecimento` | 7.581 | Prefeitura do Recife, Empresas Ativas do Recife; CNPJ deduplicado por categoria |
 | `empresa` | 3 | demonstração: farmácia, padaria e academia (fictícias) |
 | `usuario` | 4 | demonstração, senha `pontozero2026` (3 admin; o analista é da mesma empresa do demo) |
 | `analise` | 4 | demonstração, uma ou mais por empresa |

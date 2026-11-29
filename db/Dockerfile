@@ -9,7 +9,7 @@ FROM postgres:16-alpine
 
 LABEL org.opencontainers.image.title="pontozero-db" \
       org.opencontainers.image.description="Banco PostgreSQL do PontoZero: modelo, views, função de análise e carga de dados reais" \
-      org.opencontainers.image.vendor="Equipe PontoZero - CESAR School"
+      org.opencontainers.image.vendor="Equipe PontoZero"
 
 # valores padrão; o docker-compose.yml pode sobrescrever
 ENV POSTGRES_DB=pontozero \
@@ -27,6 +27,7 @@ ENV POSTGRES_DB=pontozero \
 COPY ddl.sql      /docker-entrypoint-initdb.d/01_ddl.sql
 COPY init/        /docker-entrypoint-initdb.d/
 COPY seed_dml.sql /docker-entrypoint-initdb.d/04_seed_dml.sql
+COPY migrations/  /opt/pontozero/migrations/
 # remove o "\r" caso os arquivos tenham passado por um Windows (CRLF quebra o .sh)
 RUN sed -i 's/\r$//' /docker-entrypoint-initdb.d/* \
  && chmod 0755 /docker-entrypoint-initdb.d/*.sh

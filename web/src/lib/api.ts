@@ -75,6 +75,15 @@ export type Segmento = {
   descricao: string | null;
   total_estabelecimentos: number;
   por_10k_hab: number;
+  slug: string;
+  maturidade: "especializado" | "configurado" | "geral";
+  disponibilidade: "piloto" | "preparacao" | "personalizado";
+  direcionadores: string[];
+  area_influencia: null | { modo: "caminhada" | "deslocamento"; minutos: number };
+  perimetro_oferta?: string;
+  precisao_oferta?: "direta" | "aproximada";
+  cnaes_oferta?: { codigo: string; descricao: string }[];
+  cnaes_diretos?: string[];
 };
 
 export type Regiao = {
@@ -128,9 +137,23 @@ export type RespostaOferta = {
     populacao: number | null;
     por_10k_hab: number | null;
     mensagem: string | null;
+    status_dado: "observado" | "sem_registro_observado";
   }[];
   estabelecimentos: Estabelecimento[];
+  qualidade: QualidadeOferta;
   aviso: string;
+};
+
+export type QualidadeOferta = {
+  cobertura: "parcial" | "cadastral" | "verificada";
+  zero_confirmado: boolean;
+  descricao: string;
+  cnpjs_formais?: number;
+  registros_associados?: number;
+  coordenadas_precisas?: number;
+  descartados_sem_bairro?: number;
+  criterio?: string;
+  precisao_segmento?: "direta" | "aproximada";
 };
 
 export type Fonte = { fonte: string; data_texto: string; usada_em: string[] };
@@ -149,13 +172,14 @@ export type RespostaComparacao = {
     fonte: string;
     data_texto: string;
     metrica: string;
-    valores: { id_regiao: number; quantidade: number; por_10k_hab: number | null; mensagem: string | null }[];
+    qualidade: QualidadeOferta;
+    valores: { id_regiao: number; quantidade: number; por_10k_hab: number | null; mensagem: string | null; status_dado: "observado" | "sem_registro_observado" }[];
   };
   fontes: Fonte[];
   avisos: string[];
 };
 
-export type Classificacao = "possivel_lacuna" | "sem_indicio" | "nao_classificada";
+export type Classificacao = "oferta_observada_baixa" | "oferta_observada_compativel" | "nao_classificada";
 
 export type RespostaAnalise = {
   segmento: Segmento;
@@ -171,8 +195,69 @@ export type RespostaAnalise = {
     classificacao: Classificacao;
     rotulo: string;
     motivo: string;
+    status_dado: "observado" | "sem_registro_observado";
+    zero_confirmado: boolean;
   }[];
+  qualidade_oferta: QualidadeOferta;
   fontes: Fonte[];
+  avisos: string[];
+};
+
+export type EvidenciaDiagnostico = {
+  indicador: string;
+  rotulo: string;
+  valor: number | null;
+  unidade: string;
+  percentil: number | null;
+  faixa: "alta" | "intermediaria" | "baixa" | "indisponivel";
+  disponivel: boolean;
+  qualidade: "adequada" | "aproximada" | "insuficiente";
+  interpretacao: string;
+  fonte: string | null;
+  data_texto: string | null;
+};
+
+export type DimensaoDiagnostico = {
+  id: "demanda_residente" | "perfil_publico" | "oferta_local" | "acesso_centralidade" | "confianca_dados";
+  titulo: string;
+  status: "disponivel" | "parcial" | "insuficiente";
+  confianca: "adequada" | "aproximada" | "insuficiente";
+  resumo: string;
+  evidencias: EvidenciaDiagnostico[];
+  limitacoes: string[];
+};
+
+export type RespostaDiagnostico = {
+  versao_metodologia: string;
+  segmento: Segmento;
+  sem_score: true;
+  regioes: {
+    id_regiao: number;
+    nome: string;
+    dimensoes: DimensaoDiagnostico[];
+    sintese: {
+      leitura?: string;
+      sinais?: string[];
+      atencoes?: string[];
+      dimensoes_disponiveis: number;
+      dimensoes_parciais: number;
+      dimensoes_insuficientes: number;
+      proximo_passo: string;
+    };
+  }[];
+  comparacao?: null | {
+    leitura: string;
+    contrastes: {
+      indicador: string;
+      rotulo: string;
+      unidade: string;
+      maior: { id_regiao: number; nome: string; valor: number; percentil: number | null };
+      menor: { id_regiao: number; nome: string; valor: number; percentil: number | null };
+      distancia_percentil: number;
+      interpretacao: string;
+    }[];
+    proximo_passo: string;
+  };
   avisos: string[];
 };
 
@@ -193,11 +278,28 @@ export type AnaliseSalva = {
   objetivo: string | null;
   empresa: string;
   segmento: string | null;
+  id_categoria: number | null;
+  versao_metodologia: string;
+  capturado_em: string | null;
+  snapshot_disponivel: boolean;
+  snapshot?: SnapshotAnalise | null;
   qtd_regioes: number;
   qtd_relatorios: number;
   ultimo_relatorio: string | null;
   regioes: { id_regiao: number; nome: string }[];
   relatorios: { id_relatorio: number; data_geracao: string; formato: string }[];
+};
+
+export type SnapshotAnalise = {
+  schema_version: number;
+  methodology_version: string;
+  captured_at: string;
+  selection: { segmento: Segmento; regioes: number[] };
+  indicadores: RespostaIndicadores;
+  oferta: RespostaOferta;
+  comparacao: RespostaComparacao;
+  analise: RespostaAnalise;
+  diagnostico?: RespostaDiagnostico;
 };
 
 export type Status = {

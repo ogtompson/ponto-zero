@@ -98,16 +98,19 @@ def test_oferta_exige_segmento(cliente):
     assert "segmento" in msg(r)
 
 
-def test_oferta_mesma_metrica_e_mensagem_sem_estabelecimento(cliente):
+def test_oferta_usa_base_formal_e_expoe_qualidade(cliente):
     farmacia = id_segmento(cliente, "Farmácia")
     agua_fria, boa_viagem = ids(cliente, "Água Fria", "Boa Viagem")
     r = cliente.get(f"/api/oferta?segmento={farmacia}&regioes={agua_fria},{boa_viagem}").json()
     assert r["metrica"] == "estabelecimentos por 10 mil habitantes"
-    assert r["fonte"].startswith("OpenStreetMap")
-    vazio = next(x for x in r["regioes"] if x["id_regiao"] == agua_fria)
-    assert vazio["quantidade"] == 0
-    assert vazio["mensagem"] == "nenhum estabelecimento encontrado nos dados disponíveis"
-    assert all(p["id_regiao"] in (agua_fria, boa_viagem) for p in r["estabelecimentos"])
+    assert r["fonte"].startswith("Prefeitura do Recife")
+    assert sum(item["quantidade"] for item in r["regioes"]) > 0
+    assert r["qualidade"]["cobertura"] == "cadastral"
+    assert r["qualidade"]["cnpjs_formais"] == 1043
+    assert r["qualidade"]["registros_associados"] == 1040
+    assert r["qualidade"]["coordenadas_precisas"] == 0
+    assert r["qualidade"]["zero_confirmado"] is False
+    assert r["estabelecimentos"] == []
 
 
 # --------------------------------------------------------------- HU-008
@@ -133,13 +136,18 @@ def test_analise_exige_segmento_e_duas_regioes(cliente):
     assert cliente.get(f"/api/analise?segmento={farmacia}&regioes={pina}").status_code == 422
 
 
-def test_analise_rotula_hipotese_e_mostra_fontes(cliente):
+def test_analise_qualifica_oferta_formal_e_mostra_fontes(cliente):
     farmacia = id_segmento(cliente, "Farmácia")
     agua_fria, boa_viagem = ids(cliente, "Água Fria", "Boa Viagem")
     r = cliente.get(f"/api/analise?segmento={farmacia}&regioes={agua_fria},{boa_viagem}").json()
+    assert r["qualidade_oferta"]["cobertura"] == "cadastral"
+    assert r["qualidade_oferta"]["registros_associados"] == 1040
+    assert all(x["classificacao"] in {"oferta_observada_baixa", "oferta_observada_compativel", "nao_classificada"} for x in r["resultados"])
+    assert all(x["zero_confirmado"] is False for x in r["resultados"])
     res = {x["id_regiao"]: x for x in r["resultados"]}
-    assert res[agua_fria]["rotulo"] == "Possível lacuna (hipótese)"
-    assert res[boa_viagem]["classificacao"] == "sem_indicio"
+    assert res[agua_fria]["encontrados"] > 0
+    assert res[agua_fria]["status_dado"] == "observado"
+    assert res[boa_viagem]["encontrados"] > res[agua_fria]["encontrados"]
     assert any("não é recomendação" in a for a in r["avisos"])
     assert len(r["fontes"]) == 2 and len(r["criterios"]) == 5
 
@@ -164,22 +172,38 @@ def test_conta_completa(cliente):
     assert cliente.post("/api/auth/login", json={"email": email, "senha": "12345678"}).status_code == 200
     assert cliente.get("/api/auth/sessao").json()["email"] == email
 
-    # análise salva no segmento da empresa (Padaria)
+    # o segmento pertence à análise e o estado fica congelado
     pina, boa_viagem = ids(cliente, "Pina", "Boa Viagem")
-    outro = cliente.post("/api/analises", json={"nome": "X", "segmento": "Farmácia", "regioes": [pina]})
-    assert outro.status_code == 409
-    criada = cliente.post("/api/analises", json={"nome": "Orla", "segmento": "Padaria", "regioes": [pina, boa_viagem]}).json()
-    assert len(criada["regioes"]) == 2
-
-    # exportar a partir da análise salva grava em RELATORIO
     padaria = id_segmento(cliente, "Padaria")
-    pdf = cliente.post("/api/exportacoes", json={"segmento": padaria, "regioes": [pina, boa_viagem], "formato": "PDF", "id_analise": criada["id_analise"]})
-    assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+    farmacia = id_segmento(cliente, "Farmácia")
+    incompleta = cliente.post("/api/analises", json={"nome": "X", "segmento": farmacia, "regioes": [pina]})
+    assert incompleta.status_code == 422
+    criada = cliente.post("/api/analises", json={"nome": "Orla", "segmento": padaria, "regioes": [pina, boa_viagem]}).json()
+    assert len(criada["regioes"]) == 2
+    assert criada["segmento"] == "Padaria"
+    assert criada["snapshot_disponivel"] is True
+    assert criada["versao_metodologia"] == "2026.11.4"
+    assert criada["snapshot"]["selection"]["segmento"]["nome"] == "Padaria"
+    admin = os.getenv("ADMIN_DATABASE_URL")
+    if admin:
+        with psycopg.connect(admin, autocommit=True) as conn:
+            with pytest.raises(psycopg.errors.RaiseException, match="snapshot de análise é imutável"):
+                conn.execute(
+                    "UPDATE analise SET versao_metodologia = 'alterada' WHERE id_analise = %s",
+                    (criada["id_analise"],),
+                )
+
+    # o id salvo prevalece sobre filtros atuais: a exportação usa o snapshot
+    csv = cliente.post("/api/exportacoes", json={"segmento": farmacia, "regioes": [pina], "formato": "CSV", "id_analise": criada["id_analise"]})
+    texto = csv.content.decode("utf-8-sig")
+    assert csv.status_code == 200 and "Segmento;Padaria" in texto
+    assert "Regiões;Pina, Boa Viagem" in texto
     assert cliente.get(f"/api/analises/{criada['id_analise']}").json()["qtd_relatorios"] == 1
 
     assert cliente.delete(f"/api/analises/{criada['id_analise']}").status_code == 204
     assert cliente.post("/api/auth/logout").status_code == 204
-    assert cliente.get("/api/auth/sessao").status_code == 401
+    assert cliente.get("/api/auth/sessao").status_code == 204
+    assert cliente.get("/api/analises").status_code == 401
 
 
 # --------------------------------------------------------------- HU-010
@@ -195,3 +219,36 @@ def test_exportacao_csv_tem_fontes_e_avisos(cliente):
     texto = r.content.decode("utf-8-sig")
     assert "Fonte;Data de referência;Usada em" in texto
     assert "não é recomendação definitiva de investimento" in texto
+
+
+def test_exportacao_pdf_preserva_apenas_a_marca_do_produto(cliente, monkeypatch):
+    from reportlab.pdfgen.canvas import Canvas
+
+    textos = []
+    imagens = []
+    draw_string_original = Canvas.drawString
+    draw_image_original = Canvas.drawImage
+
+    def registrar_texto(canvas, x, y, texto, *args, **kwargs):
+        textos.append(str(texto))
+        return draw_string_original(canvas, x, y, texto, *args, **kwargs)
+
+    def registrar_imagem(canvas, imagem, *args, **kwargs):
+        imagens.append(str(imagem))
+        return draw_image_original(canvas, imagem, *args, **kwargs)
+
+    monkeypatch.setattr(Canvas, "drawString", registrar_texto)
+    monkeypatch.setattr(Canvas, "drawImage", registrar_imagem)
+
+    farmacia = id_segmento(cliente, "Farmácia")
+    a, b = ids(cliente, "Água Fria", "Boa Viagem")
+    resposta = cliente.post(
+        "/api/exportacoes",
+        json={"segmento": farmacia, "regioes": [a, b], "formato": "PDF"},
+    )
+
+    assert resposta.status_code == 200
+    conteudo_desenhado = " ".join(textos + imagens).lower()
+    assert "pontozero" in conteudo_desenhado
+    assert "cesar" not in conteudo_desenhado
+    assert "projeto acadêmico" not in conteudo_desenhado

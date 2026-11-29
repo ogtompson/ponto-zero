@@ -3,24 +3,20 @@
 </p>
 
 <p align="center">
-  Mapa vivo de oportunidades: compare bairros do Recife e veja onde a oferta do seu segmento parece menor que a demanda.
+  Compare bairros do Recife e investigue como a oferta formal do seu segmento se relaciona com a referência municipal.
 </p>
 
-<p align="center">
-  Projeto final de <b>Infraestrutura de Software</b> e <b>Banco de Dados</b>, CESAR School, 2026.2
-</p>
+![Ensaio de comparação territorial](docs/evidencias/ensaio-farmacia-agua-fria-boa-viagem.png)
 
-![Análise de demanda e oferta](docs/img/analise.png)
-
-## Rodar em um comando
+## Rodar localmente em um comando
 
 Com o Docker Desktop aberto, na pasta do projeto:
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 ```
 
-Abra **http://localhost:8080**. Na primeira vez o Docker baixa as três imagens do Docker Hub e o banco é criado com os dados reais (leva uns 30 segundos).
+Abra **http://localhost:8080**. O override local é carregado automaticamente e constrói as imagens usando o código deste repositório. Depois de alterar o código, execute o mesmo comando novamente.
 
 | Para | Comando |
 |---|---|
@@ -28,9 +24,12 @@ Abra **http://localhost:8080**. Na primeira vez o Docker baixa as três imagens 
 | Ver os logs | `docker compose logs -f` |
 | Desligar (os dados ficam) | `docker compose down` |
 | Desligar e apagar os dados | `docker compose down -v` |
-| Construir a partir do código | `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build` |
+| Atualizar com o código local | `docker compose up -d --build` |
+| Usar somente imagens publicadas | `docker compose -f docker-compose.yml up -d` |
 
 Conta de demonstração: `demo@pontozero.app`, senha `pontozero2026`. Explorar o mapa não exige conta. Outras contas de exemplo, com a mesma senha: `analista@pontozero.app` (mesma empresa, perfil analista), `padaria@pontozero.app` e `academia@pontozero.app`.
+
+Para apresentar o ciclo completo sem improviso, siga o [roteiro de demonstração](docs/ROTEIRO_DEMONSTRACAO.md).
 
 O banco também fica acessível no pgAdmin/DBeaver em `localhost:55432` (banco `pontozero`, usuário `pontozero`, senha `pontozero_admin`).
 
@@ -41,11 +40,11 @@ O banco também fica acessível no pgAdmin/DBeaver em `localhost:55432` (banco `
 | No mínimo 2 imagens: banco e aplicação | 3 imagens: [`db`](db/Dockerfile), [`api`](api/Dockerfile) e [`web`](web/Dockerfile) |
 | Imagens no Docker Hub | `ogabrieltenorio/pontozero-db`, `-api` e `-web`, publicadas por [`scripts/publicar.ps1`](scripts/publicar.ps1) |
 | Compose que sobe aplicação + banco | [`docker-compose.yml`](docker-compose.yml): sobe só com as imagens, sem precisar do código |
-| Subir sem problemas e rodar | `healthcheck` nos 3 serviços e `depends_on: service_healthy`: a API espera o banco, o site espera a API |
+| Subir sem problemas e rodar | `healthcheck` nos serviços persistentes e migração idempotente: a API espera banco e schema, o site espera a API |
 | Desligar e religar mantendo os dados | volume nomeado `pgdata`; testado por [`scripts/testar-persistencia.ps1`](scripts/testar-persistencia.ps1) |
 | Funcionalidades de Banco de Dados | modelo da equipe com as 9 tabelas, restrições, índices, triggers, views e função de análise: veja [docs/BANCO.md](docs/BANCO.md) |
 | Script `ddl.sql` (tabelas, tipos, PK, FK, UNIQUE, NOT NULL, CHECK) | [`db/ddl.sql`](db/ddl.sql) |
-| Script `seed_dml.sql` (INSERTs, no mínimo 3 registros por tabela) | [`db/seed_dml.sql`](db/seed_dml.sql): todas as 9 tabelas, de 3 a 532 linhas cada |
+| Script `seed_dml.sql` (INSERTs, no mínimo 3 registros por tabela) | [`db/seed_dml.sql`](db/seed_dml.sql): todas as 9 tabelas, de 3 a 7.581 linhas cada |
 
 A matriz completa, com as 10 histórias de usuário do Trello, está em [docs/REQUISITOS.md](docs/REQUISITOS.md). O guia de Docker para a equipe estudar está em [docs/DOCKER.md](docs/DOCKER.md).
 
@@ -83,6 +82,7 @@ As 9 tabelas seguem o DER da equipe sem mudança de nomes. Detalhes, dicionário
 erDiagram
     EMPRESA ||--o{ USUARIO : possui
     EMPRESA ||--o{ ANALISE : realiza
+    CATEGORIA ||--o{ ANALISE : contextualiza
     ANALISE ||--|{ REGIAO_ANALISE : inclui
     REGIAO ||--o{ REGIAO_ANALISE : "aparece em"
     ANALISE ||--o{ RELATORIO : gera
@@ -98,9 +98,9 @@ erDiagram
 | Limites e área dos 94 bairros | Prefeitura do Recife, Portal de Dados Abertos | não informada pela fonte |
 | População e domicílios por bairro | IBGE, Censo Demográfico 2022 (SIDRA 9923 e 9922) | 31/07/2022 |
 | Renda média domiciliar por bairro | IBGE, Censo Demográfico 2010 (SIDRA 3345) | 31/07/2010 |
-| 532 estabelecimentos de 6 segmentos | OpenStreetMap, licença ODbL | extração de 17/11/2026 |
+| 7.581 empresas formais ativas de 6 segmentos | Prefeitura do Recife, Empresas Ativas do Recife, licença ODbL | atualização de 03/11/2026 |
 
-A cobertura do OpenStreetMap é parcial, e a tela avisa isso. Os dados brutos coletados estão em `tools/dados/`; para regenerar a carga do banco, rode `pip install shapely bcrypt` e depois [`python tools/gerar_carga.py`](tools/gerar_carga.py).
+A oferta é filtrada por CNAE e deduplicada por CNPJ e categoria. A edição atual da fonte municipal não possui coordenadas com precisão suficiente; por isso o mapa agrega empresas por bairro cadastral e não inventa marcadores. Para atualizar a base, instale [`tools/requirements.txt`](tools/requirements.txt), rode [`python tools/coletar_empresas_recife.py`](tools/coletar_empresas_recife.py) e depois [`python tools/gerar_carga.py`](tools/gerar_carga.py).
 
 ## Desenvolvimento sem Docker
 
@@ -109,7 +109,7 @@ A cobertura do OpenStreetMap é parcial, e a tela avisa isso. Os dados brutos co
 #   db/ddl.sql, db/init/02_*.sql, db/init/03_*.sql, db/seed_dml.sql, db/init/05_*.sh
 cd api && pip install -r requirements-dev.txt
 DATABASE_URL=postgresql://pontozero_app:pontozero_app@localhost:55432/pontozero uvicorn app.main:app --reload
-python -m pytest -q tests          # 14 testes, um por critério das histórias
+python -m pytest -q tests
 
 cd web && npm install && npm run dev   # http://localhost:5173 (repassa /api para :8000)
 ```
@@ -140,7 +140,3 @@ Tipografia: Archivo (variável, com eixo de largura). Cores da marca: marinho `#
 | Pedro Paes | Front-end |
 | Caio Marques | Front-end e QA |
 | Paulo Henrique | Desenvolvimento |
-
-<p>
-  <img src="web/public/marca/cesar-school.png" alt="CESAR School" width="56" />
-</p>
