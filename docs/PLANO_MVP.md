@@ -1,8 +1,8 @@
 # Plano de estabilização do MVP
 
-**Revisão:** 20 de novembro de 2026
+**Revisão:** 25 de novembro de 2026
 
-**Marco imediato:** apresentação ao professor em 21 de novembro de 2026
+**Marco atual:** estabilização e ensaio para a apresentação final
 
 ## 1. Resultado esperado
 
@@ -26,6 +26,18 @@ O professor deve conseguir reconhecer três qualidades:
 
 ## 2. Diagnóstico consolidado
 
+### Feedback da apresentação de 21/11
+
+| Feedback | Decisão | Prioridade |
+|---|---|---|
+| Testar Google Maps | Fazer um *spike* isolado com Maps JavaScript API e, se necessário, Places API. A API exige chave e faturamento; a franquia gratuita não elimina controle de cota, segurança da chave e custo potencial. Não substituir o mapa atual antes de comparar legibilidade, integração com GeoJSON, licença e custo. | P1 |
+| Avaliar Folium | Usar apenas como alternativa para protótipos analíticos, notebooks ou mapas estáticos incorporados. Folium gera Leaflet/HTML no Python e não substitui diretamente o mapa interativo React/Leaflet já integrado ao estado da aplicação. | P2 |
+| Retirar CESAR School | Remover marca, nome da instituição e texto de “projeto acadêmico” da experiência do produto. Manter créditos acadêmicos somente na documentação ou no material da disciplina, fora do fluxo do usuário. | P0 |
+| Mapa excessivamente azul | Revisar separadamente o mapa-base e as escalas temáticas. Preservar marinho e ouro como identidade da interface, mas adotar paletas cartográficas distintas e acessíveis para população, renda e oferta, sem usar apenas cor para comunicar estado. | P1 |
+| Pontos de estabelecimentos desapareceram | Não exibir uma legenda para uma camada vazia. A base municipal continua responsável pelos totais por bairro, mas não sustenta pontos precisos. Restaurar pontos somente com uma fonte georreferenciada identificada, cobertura mensurada e distinção visual entre oferta formal agregada e locais observados. | P0 |
+
+O mapa continua sendo uma superfície cartográfica alimentada pelos dados do PontoZero. Trocar o provedor do mapa-base não resolve a ausência de coordenadas empresariais e não altera, por si só, a metodologia analítica.
+
 ### P0 — ameaça a credibilidade ou a demonstração
 
 | Problema | Consequência | Resposta |
@@ -37,17 +49,19 @@ O professor deve conseguir reconhecer três qualidades:
 | Seletor de bairros permanece aberto após a escolha | Encobre a interface e interrompe o fluxo | Fechar após seleção e limpar a busca |
 | Texto ainda apresenta OSM como fonte dos estabelecimentos | Contradiz a metodologia revisada | Atualizar interface, README e documentação junto da nova carga |
 | Trabalho analítico está sem commit na branch de experiência | Risco de perda e histórico confuso | Isolar o incremento analítico antes de novas alterações |
+| Legenda informa pontos que a camada atual não consegue desenhar | O mapa promete uma evidência inexistente | Ocultar a legenda vazia e explicar a granularidade por bairro; reintroduzir pontos apenas com fonte georreferenciada válida |
+| Marca acadêmica aparece no produto | Enfraquece a percepção de startup e expõe texto de bastidor | Remover CESAR School e referências a projeto acadêmico da interface pública |
 
-### P1 — reduz qualidade do MVP, mas não deve bloquear o recorte de amanhã
+### P1 — reduz qualidade do MVP, mas não bloqueia a apresentação final
 
 | Problema | Resposta planejada |
 |---|---|
 | Bairro é uma unidade ampla para localização comercial | Manter como entrada e preparar análise por raio/setor censitário |
 | Renda carregada é de 2010 | Incorporar rendimento do responsável pelo domicílio do Censo 2022 |
 | Acesso e centralidade aparecem como insuficientes | Integrar polos oficiais de saúde e educação antes de inferir fluxo |
-| Mobile empilha controles, mapa e resultados em uma página longa | Criar navegação móvel entre configurar, mapa e resultados |
-| Lista de 94 bairros renderiza todos os itens | Virtualizar ou limitar a lista após estabilizar o fluxo principal |
-| Bundle principal tem cerca de 869 kB | Separar rotas e carregar mapa/relatório sob demanda |
+| Mobile empilhava controles, mapa e resultados em uma página longa | Resolvido: navegação móvel entre configurar, mapa e leitura, persistida na URL |
+| Lista de 94 bairros renderizava todos os itens | Resolvido: busca limita a renderização aos 20 resultados relevantes |
+| Bundle principal tinha cerca de 869 kB | Resolvido: rotas separadas; entrada inicial reduzida para cerca de 336 kB antes de gzip |
 
 ### P2 — evolução de produto
 
@@ -59,7 +73,7 @@ O professor deve conseguir reconhecer três qualidades:
 - pipeline contínuo de atualização das fontes;
 - relatórios analíticos completos e cenários com dados do próprio cliente.
 
-## 3. Recorte de entrega para amanhã
+## 3. Recorte de entrega para a apresentação final
 
 ### Bloco A — proteger a linha de base
 
@@ -88,42 +102,62 @@ O professor deve conseguir reconhecer três qualidades:
 
 ### Bloco C — transformar análise em decisão
 
-1. Fazer “Resumo” ou “Diagnóstico” abrir como resultado principal.
-2. Mostrar, antes das tabelas:
+**Estado em 23/11:** sínteses individual e comparativa implementadas na HU014; testes unitários aprovados e validação integrada pendente do Docker.
+
+1. [x] Fazer “Leitura” abrir como resultado principal.
+2. [x] Mostrar, antes das tabelas:
    - leitura curta da região;
-   - 2 ou 3 evidências favoráveis;
-   - 2 ou 3 pontos de atenção;
+   - até 3 sinais observados, sem rotulá-los automaticamente como favoráveis;
+   - até 3 pontos de atenção;
    - confiança e cobertura;
    - próximo passo verificável.
-3. Reorganizar detalhes em três grupos: mercado, concorrência e território.
-4. Manter fórmula, fonte e data acessíveis sem repetir longos avisos em todos os cartões.
-5. Trocar linguagem genérica por frases que mencionem segmento, região, valor e referência.
-6. Não publicar ranking geral nem “melhor bairro”.
+3. [x] Colocar evidências, fontes e limitações sob demanda após a síntese.
+4. [x] Manter fórmula, fonte e data acessíveis sem repetir longos avisos em todos os cartões.
+5. [x] Trocar linguagem genérica por frases que mencionem segmento, região, valor e referência.
+6. [x] Não publicar ranking geral nem “melhor bairro”.
 
 **Pronto quando:** alguém consegue explicar a diferença entre dois bairros sem abrir todas as abas nem interpretar sozinho uma tabela.
 
+### Bloco C1 — estabilizar a experiência cartográfica
+
+**Estado em 23/11:** correções de coerência implementadas na HU016; validação visual pelo responsável ainda pendente. A decisão provisória de arquitetura está registrada em [`DECISAO_CARTOGRAFIA.md`](DECISAO_CARTOGRAFIA.md).
+
+1. [x] Remover imediatamente a legenda de estabelecimentos quando não houver pontos georreferenciados.
+2. [x] Manter contagem absoluta e taxa por 10 mil moradores nos bairros, com fonte e granularidade explícitas.
+3. [x] Criar uma escala cartográfica por indicador, com contraste acessível e menos predominância do azul.
+4. [x] Retirar CESAR School e demais textos de bastidor da interface pública.
+5. Executar um comparativo curto entre a solução atual e Google Maps, usando o mesmo GeoJSON e o mesmo caso de demonstração.
+6. Registrar custo, exigência de chave, franquia, restrições e comportamento sem internet antes de decidir por migração.
+7. Prototipar Folium fora do produto somente se ele acelerar a validação de uma análise ou relatório.
+
+**Pronto quando:** mapa, legenda e fonte dizem a mesma coisa; nenhuma camada vazia é anunciada; a identidade visual não prejudica a leitura temática; e a escolha do provedor cartográfico está apoiada em teste, não em aparência isolada.
+
 ### Bloco D — hardening e acabamento
 
-1. Corrigir sessão anônima e seletor de bairros.
-2. Revisar loading, vazio, erro, sucesso, dados ausentes e números extremos.
-3. Garantir foco visível, nomes acessíveis e navegação por teclado.
-4. Reduzir animações que atrasam o primeiro contato; manter `prefers-reduced-motion`.
-5. Remover cópias com tom genérico, frases redundantes e menções internas como “componentes do 21st.dev” na experiência do usuário.
-6. Testar desktop da apresentação e uma largura móvel de 390 px.
-7. Eliminar erros do console no caminho de demonstração.
+**Concluído em 25/11:** estados de consulta, recuperação de erro, movimento, fluxo móvel e conteúdo extremo revisados na HU015. Build, typecheck e detector Impeccable aprovados. O layout foi inspecionado com Chrome headless em 390 × 844 e 1440 × 900; a validação com dados reais e Docker passa a integrar o ensaio do Bloco E.
+
+1. [x] Corrigir sessão anônima e seletor de bairros.
+2. [x] Revisar loading, vazio, erro, sucesso, dados ausentes e números extremos.
+3. [x] Garantir foco visível, nomes acessíveis e navegação por teclado no caminho principal.
+4. [x] Reduzir animações que atrasam o primeiro contato; manter `prefers-reduced-motion`.
+5. [x] Remover cópias com tom genérico, frases redundantes e menções internas como “componentes do 21st.dev” na experiência do usuário.
+6. [x] Testar desktop da apresentação e uma largura móvel de 390 px.
+7. [x] Eliminar o `401` esperado da sessão anônima e avisos de acessibilidade dos diálogos.
 
 **Pronto quando:** o fluxo principal não apresenta erro visível, sobreposição, controle sem resposta ou texto de bastidor.
 
 ### Bloco E — ensaio de entrega
 
-1. Subir o projeto do zero com `docker compose up -d --build`.
-2. Confirmar os 3 serviços saudáveis.
-3. Criar uma análise com o usuário de demonstração.
-4. Salvar e exportar.
-5. Executar `docker compose down` e subir novamente.
-6. Confirmar persistência da análise e do volume.
-7. Preparar um caso guiado com 1 segmento e 2 bairros contrastantes.
-8. Levar uma captura/PDF de contingência caso a internet falhe.
+**Estado em 25/11:** build, integração e fluxo real aprovados. O caso Farmácia em Água Fria e Boa Viagem foi salvo com a conta de demonstração e exportado em PDF e CSV. A inspeção visual do PDF removeu uma referência acadêmica residual do produto e ganhou teste de regressão. Roteiro e contingência estão em [`ROTEIRO_DEMONSTRACAO.md`](ROTEIRO_DEMONSTRACAO.md).
+
+1. [x] Subir o projeto do zero com `docker compose up -d --build`.
+2. [x] Confirmar os 3 serviços saudáveis.
+3. [x] Criar uma análise com o usuário de demonstração.
+4. [x] Salvar e exportar.
+5. [x] Executar `docker compose down` e subir novamente.
+6. [x] Confirmar persistência da análise e do volume.
+7. [x] Preparar um caso guiado com 1 segmento e 2 bairros contrastantes.
+8. [x] Levar uma captura/PDF de contingência caso a internet falhe.
 
 **Pronto quando:** outra pessoa consegue seguir o roteiro sem ajuda do desenvolvedor.
 
@@ -132,6 +166,7 @@ O professor deve conseguir reconhecer três qualidades:
 ```text
 A. proteção do trabalho
 → B. base empresarial
+→ C1. estabilização cartográfica
 → C. leitura decisória
 → D. hardening
 → E. ensaio completo
@@ -147,6 +182,7 @@ Se o tempo apertar, reduzir o número de segmentos validados antes de cortar qua
 | `HU013/tompson-base-empresas-recife` | substituir OSM como fonte principal da oferta | `feat(dados)`, `feat(banco)`, `test(dados)`, `docs(fontes)` |
 | `HU014/tompson-fluxo-decisao` | reorganizar Explorar e resultados | `feat(explorar)`, `style(explorar)`, `fix(a11y)` |
 | `HU015/tompson-hardening-demo` | corrigir bloqueadores e preparar entrega | `fix(auth)`, `fix(filtros)`, `fix(responsividade)`, `docs(demo)` |
+| `HU016/tompson-estabilizacao-cartografica` | incorporar o feedback sobre mapa, marca e camadas | `docs(produto)`, `fix(mapa)`, `style(mapa)`, `chore(marca)` |
 
 Cada branch parte de `dev`, recebe build e testes antes do merge e entra em `dev` por incremento completo. `main` recebe apenas a versão ensaiada para a apresentação.
 
@@ -163,20 +199,20 @@ Uma fonte só entra no produto quando tiver licença, referência temporal, gran
 
 ## 7. Critério de aceite do MVP próximo
 
-- [ ] Oferta formal não depende do OSM.
-- [ ] Cada número mostra fonte e data.
-- [ ] Ausência de registro não aparece como zero confirmado.
-- [ ] O diagnóstico é a leitura principal, não a última aba.
-- [ ] Pelo menos 2 segmentos têm direcionadores próprios documentados.
-- [ ] Pelo menos 2 bairros contrastantes foram verificados manualmente.
-- [ ] Conta, salvamento, snapshot e exportação funcionam.
-- [ ] Compose sobe do zero e preserva dados após reinício.
-- [ ] Fluxo público não produz erro no console.
-- [ ] A experiência principal funciona por teclado e em 390 px.
-- [ ] Infraestrutura aparece apenas na área administrativa.
-- [ ] README, interface e metodologia descrevem as mesmas fontes.
+- [x] Oferta formal não depende do OSM.
+- [x] Cada número mostra fonte e data.
+- [x] Ausência de registro não aparece como zero confirmado.
+- [x] O diagnóstico é a leitura principal, não a última aba.
+- [x] Pelo menos 2 segmentos têm direcionadores próprios documentados.
+- [x] Pelo menos 2 bairros contrastantes foram verificados manualmente.
+- [x] Conta, salvamento, snapshot e exportação funcionam.
+- [x] Compose sobe do zero e preserva dados após reinício.
+- [x] Fluxo público não produz erro no console.
+- [x] A experiência principal funciona por teclado e em 390 px.
+- [x] Infraestrutura aparece apenas na área administrativa.
+- [x] README, interface e metodologia descrevem as mesmas fontes.
 
-## 8. Itens deliberadamente fora do recorte de amanhã
+## 8. Itens deliberadamente fora do recorte da apresentação final
 
 - score de oportunidade;
 - previsão de sucesso ou recomendação automática;

@@ -236,12 +236,28 @@ export type RespostaDiagnostico = {
     nome: string;
     dimensoes: DimensaoDiagnostico[];
     sintese: {
+      leitura?: string;
+      sinais?: string[];
+      atencoes?: string[];
       dimensoes_disponiveis: number;
       dimensoes_parciais: number;
       dimensoes_insuficientes: number;
       proximo_passo: string;
     };
   }[];
+  comparacao?: null | {
+    leitura: string;
+    contrastes: {
+      indicador: string;
+      rotulo: string;
+      unidade: string;
+      maior: { id_regiao: number; nome: string; valor: number; percentil: number | null };
+      menor: { id_regiao: number; nome: string; valor: number; percentil: number | null };
+      distancia_percentil: number;
+      interpretacao: string;
+    }[];
+    proximo_passo: string;
+  };
   avisos: string[];
 };
 

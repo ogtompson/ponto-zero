@@ -28,7 +28,17 @@ export function PainelControles() {
   const segmentos = useSegmentos();
   const todas = useRegioes();
   const [aberto, setAberto] = useState(false);
+  const [busca, setBusca] = useState("");
   const porId = new Map(todas.data?.map((r) => [r.id_regiao, r]));
+  const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const candidatas = (todas.data ?? []).filter((r) => normalizar(r.nome).includes(normalizar(busca)));
+  const visiveis = candidatas.slice(0, 20);
+
+  const selecionarRegiao = (id: number) => {
+    alternarRegiao(id);
+    setBusca("");
+    setAberto(false);
+  };
 
   return (
     <div className="flex flex-col divide-y divide-nevoa">
@@ -39,10 +49,13 @@ export function PainelControles() {
       <Bloco titulo="O que você quer abrir?">
         {segmentos.isLoading ? (
           <div className="grid grid-cols-2 gap-2">
+            <span className="sr-only" role="status">Carregando segmentos…</span>
             {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-[58px]" />
+              <Skeleton key={i} className="h-[58px]" aria-hidden="true" />
             ))}
           </div>
+        ) : segmentos.isError ? (
+          <FalhaCompacta mensagem="Não foi possível carregar os segmentos." aoTentarNovamente={() => segmentos.refetch()} />
         ) : (
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Segmento de negócio">
             {segmentos.data?.map((s) => {
@@ -73,6 +86,7 @@ export function PainelControles() {
       </Bloco>
 
       <Bloco titulo="Onde?" dica={regioes.length ? undefined : "Clique nos bairros do mapa ou procure pelo nome."}>
+        {todas.isError && <FalhaCompacta mensagem="Não foi possível carregar os bairros." aoTentarNovamente={() => todas.refetch()} />}
         {regioes.length > 0 && (
           <ul className="mb-3 flex flex-wrap gap-1.5" aria-label="Bairros escolhidos">
             {regioes.map((id) => (
@@ -91,25 +105,21 @@ export function PainelControles() {
           </ul>
         )}
         <div className="flex items-center gap-2">
-          <Popover open={aberto} onOpenChange={setAberto}>
+          <Popover open={aberto} onOpenChange={(valor) => { setAberto(valor); if (!valor) setBusca(""); }}>
             <PopoverTrigger asChild>
               <Button variant="outline" className="flex-1 justify-start text-tinta-suave" disabled={!todas.data}>
                 <Plus /> Procurar bairro
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[290px] p-0">
-              <Command
-                filter={(valor, busca) =>
-                  valor.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().includes(busca.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()) ? 1 : 0
-                }
-              >
-                <CommandInput placeholder="Boa Viagem, Casa Forte..." />
+            <PopoverContent className="w-[min(290px,calc(100vw-2rem))] p-0">
+              <Command shouldFilter={false}>
+                <CommandInput value={busca} onValueChange={setBusca} aria-label="Procurar bairro pelo nome" placeholder="Boa Viagem, Casa Forte…" />
                 <CommandList>
-                  <CommandEmpty>Nenhum bairro com esse nome.</CommandEmpty>
-                  {todas.data?.map((r) => {
+                  {!visiveis.length && <CommandEmpty>Nenhum bairro com esse nome.</CommandEmpty>}
+                  {visiveis.map((r) => {
                     const marcado = regioes.includes(r.id_regiao);
                     return (
-                      <CommandItem key={r.id_regiao} value={r.nome} onSelect={() => alternarRegiao(r.id_regiao)}>
+                      <CommandItem key={r.id_regiao} value={r.nome} onSelect={() => selecionarRegiao(r.id_regiao)}>
                         <Check className={cn("size-4", marcado ? "text-marinho" : "text-transparent")} />
                         <span className="flex-1">{r.nome}</span>
                         <span className="text-xs text-tinta-fraca numeros">{num(r.populacao)} hab.</span>
@@ -117,6 +127,9 @@ export function PainelControles() {
                     );
                   })}
                 </CommandList>
+                {candidatas.length > visiveis.length && (
+                  <p className="border-t border-nevoa px-3 py-2 text-[11.5px] text-tinta-fraca">Digite mais letras para refinar os {candidatas.length} resultados.</p>
+                )}
               </Command>
             </PopoverContent>
           </Popover>
@@ -140,6 +153,17 @@ export function PainelControles() {
           </ToggleGroupItem>
         </ToggleGroup>
       </Bloco>
+    </div>
+  );
+}
+
+function FalhaCompacta({ mensagem, aoTentarNovamente }: { mensagem: string; aoTentarNovamente: () => void }) {
+  return (
+    <div className="rounded-md border border-nevoa bg-papel p-3" role="alert">
+      <p className="text-[13px] leading-relaxed text-tinta-suave">{mensagem}</p>
+      <Button type="button" variant="outline" size="sm" className="mt-2" onClick={aoTentarNovamente}>
+        Tentar novamente
+      </Button>
     </div>
   );
 }
