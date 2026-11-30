@@ -10,7 +10,7 @@
   Use -SoAmd64 se quiser um build mais rápido só para Intel/AMD.
 #>
 param(
-  [string]$Usuario = "ogabrieltenorio",
+  [string]$Usuario = "vca2docker",
   [string]$Tag = "1.0",
   [switch]$SoAmd64
 )
