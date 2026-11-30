@@ -131,12 +131,10 @@ Tipografia: Archivo (variável, com eixo de largura). Cores da marca: marinho `#
 
 | Pessoa | Papel |
 |---|---|
-| Davi Nogueira | Product Owner |
-| Guilherme Agra | Scrum Master |
-| Renato Lopes | Banco de dados, dados e full stack |
-| Vinícius Cardoso | Back-end |
-| Leandro Langlois | Back-end |
-| Gabriel Tenório | Docker e back-end |
-| Pedro Paes | Front-end |
-| Caio Marques | Front-end e QA |
-| Paulo Henrique | Desenvolvimento |
+| Davi de Oliveira Nogueira | Product Owner |
+| Guilherme Freires de Alencar Agra | Scrum Master |
+| Renato Lopes Fernandes Pinto Filho | Banco de dados, dados e full stack |
+| Vinícius Cardoso Arimatéia | Back-end |
+| Leandro Cisneiros Mello Langlois | Back-end |
+| Gabriel Tenório de Lima Teixeira | Docker e back-end |
+| Paulo Henrique Tompson | Back-end |
