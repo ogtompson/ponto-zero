@@ -38,7 +38,7 @@ O banco também fica acessível no pgAdmin/DBeaver em `localhost:55432` (banco `
 | Requisito | Como está atendido |
 |---|---|
 | No mínimo 2 imagens: banco e aplicação | 3 imagens: [`db`](db/Dockerfile), [`api`](api/Dockerfile) e [`web`](web/Dockerfile) |
-| Imagens no Docker Hub | `ogabrieltenorio/pontozero-db`, `-api` e `-web`, publicadas por [`scripts/publicar.ps1`](scripts/publicar.ps1) |
+| Imagens no Docker Hub | `vca2docker/pontozero-db`, `-api` e `-web`, publicadas por [`scripts/publicar.ps1`](scripts/publicar.ps1) |
 | Compose que sobe aplicação + banco | [`docker-compose.yml`](docker-compose.yml): sobe só com as imagens, sem precisar do código |
 | Subir sem problemas e rodar | `healthcheck` nos serviços persistentes e migração idempotente: a API espera banco e schema, o site espera a API |
 | Desligar e religar mantendo os dados | volume nomeado `pgdata`; testado por [`scripts/testar-persistencia.ps1`](scripts/testar-persistencia.ps1) |

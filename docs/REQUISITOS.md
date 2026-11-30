@@ -8,7 +8,7 @@ Cada linha diz onde o requisito está no código e como verificar. Os testes aut
 |---|---|---|
 | Imagem do banco | [`db/Dockerfile`](../db/Dockerfile) | `docker images` mostra `pontozero-db` |
 | Imagem da aplicação | [`api/Dockerfile`](../api/Dockerfile) e [`web/Dockerfile`](../web/Dockerfile) | `pontozero-api` e `pontozero-web` |
-| Imagens no Docker Hub | [`scripts/publicar.ps1`](../scripts/publicar.ps1) | hub.docker.com/r/ogabrieltenorio/pontozero-db (e -api, -web) |
+| Imagens no Docker Hub | [`scripts/publicar.ps1`](../scripts/publicar.ps1) | hub.docker.com/r/vca2docker/pontozero-db (e -api, -web) |
 | Compose sobe aplicação com banco | [`docker-compose.yml`](../docker-compose.yml) | `docker compose up -d` e abrir http://localhost:8080 |
 | Sobe sem problemas e roda | healthchecks + `depends_on: service_healthy` | `docker compose ps` mostra os 3 `(healthy)` |
 | Desligar e religar várias vezes mantendo os dados | volume `pgdata` | [`scripts/testar-persistencia.ps1`](../scripts/testar-persistencia.ps1) faz 3 ciclos de `down`/`up` e confere login e análise salvos |

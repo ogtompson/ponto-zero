@@ -16,7 +16,7 @@ name: pontozero
 
 services:
   db:
-    image: ${DOCKERHUB_USER:-ogabrieltenorio}/pontozero-db:${TAG:-1.0}
+    image: ${DOCKERHUB_USER:-vca2docker}/pontozero-db:${TAG:-1.0}
     container_name: pontozero-db
     restart: unless-stopped
     environment:
@@ -43,7 +43,7 @@ services:
       start_period: 30s
 
   api:
-    image: ${DOCKERHUB_USER:-ogabrieltenorio}/pontozero-api:${TAG:-1.0}
+    image: ${DOCKERHUB_USER:-vca2docker}/pontozero-api:${TAG:-1.0}
     container_name: pontozero-api
     restart: unless-stopped
     environment:
@@ -68,7 +68,7 @@ services:
       start_period: 15s
 
   migrate:
-    image: ${DOCKERHUB_USER:-ogabrieltenorio}/pontozero-db:${TAG:-1.0}
+    image: ${DOCKERHUB_USER:-vca2docker}/pontozero-db:${TAG:-1.0}
     restart: "no"
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:-pontozero_admin}
@@ -83,7 +83,7 @@ services:
       - rede-dados
 
   web:
-    image: ${DOCKERHUB_USER:-ogabrieltenorio}/pontozero-web:${TAG:-1.0}
+    image: ${DOCKERHUB_USER:-vca2docker}/pontozero-web:${TAG:-1.0}
     container_name: pontozero-web
     restart: unless-stopped
     depends_on:
